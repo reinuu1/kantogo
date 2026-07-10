@@ -14,6 +14,7 @@ import 'species_repo.dart';
 class PlayerStore extends ChangeNotifier {
   PlayerProfile _profile = const PlayerProfile();
   List<OwnedCreature> _creatures = [];
+  Map<String, int> _waypointVisits = {};
   int _nextCreatureId = 1;
   bool _loaded = false;
   final _random = Random();
@@ -41,6 +42,11 @@ class PlayerStore extends ChangeNotifier {
           .toList();
     }
     _nextCreatureId = prefs.getInt('nextCreatureId') ?? 1;
+    final visitsRaw = prefs.getString('waypointVisits');
+    if (visitsRaw != null) {
+      _waypointVisits = (jsonDecode(visitsRaw) as Map<String, dynamic>)
+          .map((k, v) => MapEntry(k, v as int));
+    }
     _loaded = true;
     notifyListeners();
   }
@@ -50,6 +56,7 @@ class PlayerStore extends ChangeNotifier {
     await prefs.setString('profile', jsonEncode(_profile.toJson()));
     await prefs.setString('creatures', jsonEncode(_creatures.map((c) => c.toJson()).toList()));
     await prefs.setInt('nextCreatureId', _nextCreatureId);
+    await prefs.setString('waypointVisits', jsonEncode(_waypointVisits));
   }
 
   OwnedCreature? byId(int id) {
@@ -223,5 +230,29 @@ class PlayerStore extends ChangeNotifier {
     await _save();
     notifyListeners();
     return amount;
+  }
+
+  // ---------- Waypoints ----------
+
+  static const Duration waypointCooldown = Duration(minutes: 5);
+
+  bool waypointReady(String id) {
+    final last = _waypointVisits[id];
+    if (last == null) return true;
+    return DateTime.now().millisecondsSinceEpoch - last >=
+        waypointCooldown.inMilliseconds;
+  }
+
+  /// Vizitează un waypoint: +4 bile, +2 boabe, apoi cooldown de 5 minute.
+  Future<bool> spinWaypoint(String id) async {
+    if (!waypointReady(id)) return false;
+    _waypointVisits[id] = DateTime.now().millisecondsSinceEpoch;
+    _profile = _profile.copyWith(
+      pokeballs: _profile.pokeballs + 4,
+      berries: _profile.berries + 2,
+    );
+    await _save();
+    notifyListeners();
+    return true;
   }
 }
