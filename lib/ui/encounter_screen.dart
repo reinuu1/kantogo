@@ -324,6 +324,7 @@ class _EncounterScreenState extends State<EncounterScreen>
                   _sceneSize = Size(constraints.maxWidth, constraints.maxHeight);
                   return AnimatedBuilder(
                     animation: Listenable.merge([
+                      _timing,
                       _entry,
                       _playerLunge,
                       _wildLunge,
@@ -351,8 +352,8 @@ class _EncounterScreenState extends State<EncounterScreen>
                             ),
                           ),
                         ),
-                        _platform(_wildAnchor, 150),
-                        _platform(_playerAnchor, 180),
+                        _platform(_wildAnchor, 150, typeColor(w.species.primaryType)),
+                        _platform(_playerAnchor, 180, typeColor(p.species.primaryType)),
                         if (_wildVisible) _creature(w, wild: true),
                         _creature(p, wild: false),
                         if (_ballVisible) _ballWidget(),
@@ -390,7 +391,7 @@ class _EncounterScreenState extends State<EncounterScreen>
     );
   }
 
-  Widget _platform(Offset anchor, double width) {
+  Widget _platform(Offset anchor, double width, Color color) {
     return Positioned(
       left: anchor.dx - width / 2,
       top: anchor.dy + 28,
@@ -400,7 +401,10 @@ class _EncounterScreenState extends State<EncounterScreen>
         decoration: BoxDecoration(
           borderRadius: BorderRadius.all(Radius.elliptical(width, width * 0.28)),
           gradient: RadialGradient(
-            colors: [panelNavy.withOpacity(0.9), panelNavy.withOpacity(0.2)],
+            colors: [
+              Color.lerp(panelNavy, color, 0.35)!.withOpacity(0.9),
+              color.withOpacity(0.08),
+            ],
           ),
         ),
       ),
@@ -417,6 +421,8 @@ class _EncounterScreenState extends State<EncounterScreen>
     final lungeDir = wild ? const Offset(-52, 38) : const Offset(52, -38);
     final lungeOffset = lungeDir * sin(pi * lunge.value);
     final shakeDx = sin(hit.value * 30) * 9 * (1 - hit.value);
+    // Respirație subtilă în repaus — creaturile se simt vii
+    final bobDy = sin(_timing.value * 2 * pi + (wild ? 0 : pi)) * 3.0;
     final flash = hit.isAnimating ? sin(pi * min(1.0, hit.value * 1.6)) * 0.65 : 0.0;
     final entryScale = Curves.elasticOut.transform(_entry.value.clamp(0.0, 1.0));
     final fallT = fall.value;
@@ -437,7 +443,7 @@ class _EncounterScreenState extends State<EncounterScreen>
       left: anchor.dx - size / 2,
       top: anchor.dy - size / 2,
       child: Transform.translate(
-        offset: lungeOffset + Offset(shakeDx, 70 * fallT),
+        offset: lungeOffset + Offset(shakeDx, 70 * fallT + bobDy),
         child: Transform.scale(
           scale: entryScale,
           child: Opacity(
