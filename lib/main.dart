@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
+import 'data/cloud.dart';
 import 'data/player_store.dart';
 import 'data/species_repo.dart';
 import 'game/spawn_engine.dart';
@@ -10,7 +11,9 @@ import 'ui/map_screen.dart';
 import 'ui/starter_screen.dart';
 import 'ui/widgets.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Cloud.instance.init();
   runApp(const KantoGoApp());
 }
 

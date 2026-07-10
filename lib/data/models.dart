@@ -183,6 +183,7 @@ class OwnedCreature {
 }
 
 class PlayerProfile {
+  final String trainerName;
   final int pokeballs;
   final int berries;
   final int coins;
@@ -197,6 +198,7 @@ class PlayerProfile {
   final int lastCollectMillis;
 
   const PlayerProfile({
+    this.trainerName = 'Antrenor',
     this.pokeballs = 30,
     this.berries = 10,
     this.coins = 100,
@@ -210,6 +212,7 @@ class PlayerProfile {
   });
 
   PlayerProfile copyWith({
+    String? trainerName,
     int? pokeballs,
     int? berries,
     int? coins,
@@ -222,6 +225,7 @@ class PlayerProfile {
     int? lastCollectMillis,
   }) =>
       PlayerProfile(
+        trainerName: trainerName ?? this.trainerName,
         pokeballs: pokeballs ?? this.pokeballs,
         berries: berries ?? this.berries,
         coins: coins ?? this.coins,
@@ -235,6 +239,7 @@ class PlayerProfile {
       );
 
   Map<String, dynamic> toJson() => {
+        'trainerName': trainerName,
         'pokeballs': pokeballs,
         'berries': berries,
         'coins': coins,
@@ -248,6 +253,7 @@ class PlayerProfile {
       };
 
   factory PlayerProfile.fromJson(Map<String, dynamic> json) => PlayerProfile(
+        trainerName: json['trainerName'] as String? ?? 'Antrenor',
         pokeballs: json['pokeballs'] as int? ?? 30,
         berries: json['berries'] as int? ?? 10,
         coins: json['coins'] as int? ?? 100,

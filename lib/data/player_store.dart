@@ -8,6 +8,7 @@ import '../game/campaign.dart';
 import '../game/evolution_engine.dart';
 import '../game/leveling.dart';
 import '../game/missions.dart';
+import 'cloud.dart';
 import 'models.dart';
 import 'species_repo.dart';
 
@@ -67,6 +68,7 @@ class PlayerStore extends ChangeNotifier {
     _claimedDaily = (prefs.getStringList('claimedDaily') ?? []).toSet();
     _ensureDailyFresh();
     _loaded = true;
+    Cloud.instance.bindSnapshotProvider(toCloudJson);
     notifyListeners();
   }
 
@@ -82,6 +84,84 @@ class PlayerStore extends ChangeNotifier {
     await prefs.setString('dailyDate', _dailyDate);
     await prefs.setStringList('claimedAchievements', _claimedAchievements.toList());
     await prefs.setStringList('claimedDaily', _claimedDaily.toList());
+    Cloud.instance.schedulePush();
+  }
+
+  // ---------- Sincronizare cloud ----------
+
+  /// Snapshot-ul complet al progresului, pentru Firestore.
+  Map<String, dynamic> toCloudJson() {
+    final battle = battleCreature;
+    return {
+      'profile': _profile.toJson(),
+      'creatures': _creatures.map((c) => c.toJson()).toList(),
+      'nextCreatureId': _nextCreatureId,
+      'counters': _counters,
+      'campaignStars': _campaignStars,
+      'claimedAchievements': _claimedAchievements.toList(),
+      // Cartea de vizită publică (leaderboard + echipa de PVP)
+      'leaderboard': {
+        'name': _profile.trainerName,
+        'rating': _profile.arenaRating,
+        'wins': _profile.arenaWins,
+        'trainerLevel': trainerLevel,
+        'creatureSpeciesId': battle?.speciesId,
+        'creatureLevel': battle?.level ?? 5,
+      },
+    };
+  }
+
+  /// Aplică progresul din cloud peste cel local.
+  Future<void> applyCloudJson(Map<String, dynamic> data) async {
+    final profileRaw = data['profile'];
+    if (profileRaw is Map<String, dynamic>) {
+      _profile = PlayerProfile.fromJson(profileRaw);
+    } else if (profileRaw is Map) {
+      _profile = PlayerProfile.fromJson(Map<String, dynamic>.from(profileRaw));
+    }
+    final creaturesRaw = data['creatures'];
+    if (creaturesRaw is List) {
+      _creatures = [
+        for (final c in creaturesRaw)
+          OwnedCreature.fromJson(Map<String, dynamic>.from(c as Map))
+      ];
+    }
+    _nextCreatureId = data['nextCreatureId'] as int? ?? _nextCreatureId;
+    if (data['counters'] is Map) {
+      _counters = Map<String, dynamic>.from(data['counters'] as Map)
+          .map((k, v) => MapEntry(k, (v as num).toInt()));
+    }
+    if (data['campaignStars'] is Map) {
+      _campaignStars = Map<String, dynamic>.from(data['campaignStars'] as Map)
+          .map((k, v) => MapEntry(k, (v as num).toInt()));
+    }
+    if (data['claimedAchievements'] is List) {
+      _claimedAchievements =
+          (data['claimedAchievements'] as List).cast<String>().toSet();
+    }
+    await _save();
+    notifyListeners();
+  }
+
+  /// La login: câștigă progresul mai avansat (după XP de antrenor),
+  /// apoi totul se sincronizează în ambele direcții.
+  Future<String> reconcileWithCloud() async {
+    final cloudData = await Cloud.instance.pull();
+    final cloudXp = (cloudData?['profile'] as Map?)?['trainerXp'] as int? ?? -1;
+    if (cloudData != null && cloudXp > _profile.trainerXp) {
+      await applyCloudJson(cloudData);
+      return 'Progres restaurat din cloud (XP $cloudXp).';
+    }
+    await Cloud.instance.pushNow();
+    return 'Progresul local a fost salvat în cloud.';
+  }
+
+  Future<void> setTrainerName(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed.length > 20) return;
+    _profile = _profile.copyWith(trainerName: trimmed);
+    await _save();
+    notifyListeners();
   }
 
   // ---------- Statistici pentru misiuni ----------

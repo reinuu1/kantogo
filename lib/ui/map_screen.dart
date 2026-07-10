@@ -15,6 +15,7 @@ import 'campaign_screen.dart';
 import 'collection_screen.dart';
 import 'encounter_screen.dart';
 import 'missions_screen.dart';
+import 'profile_screen.dart';
 import 'shop_screen.dart';
 import 'village_screen.dart';
 import 'widgets.dart';
@@ -280,11 +281,17 @@ class _MapScreenState extends State<MapScreen> {
             ],
           ),
 
-          // HUD: nivel antrenor + inventar
+          // HUD: nivel antrenor + inventar (atinge pentru profil)
           SafeArea(
             child: Align(
               alignment: Alignment.topCenter,
-              child: Container(
+              child: GestureDetector(
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                  );
+                },
+                child: Container(
                 margin: const EdgeInsets.only(top: 12),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 decoration: BoxDecoration(
@@ -330,6 +337,7 @@ class _MapScreenState extends State<MapScreen> {
                           fontWeight: FontWeight.w600, fontSize: 13),
                     ),
                   ],
+                ),
                 ),
               ),
             ),
