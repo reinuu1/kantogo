@@ -1,30 +1,64 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:kantogo/main.dart';
+import 'package:kantogo/data/models.dart';
+import 'package:kantogo/game/battle_engine.dart';
+import 'package:kantogo/game/moves.dart';
+import 'package:kantogo/game/type_chart.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  const charmander = Species(
+    id: 4,
+    name: 'Charmander',
+    types: [CreatureType.fire],
+    baseHp: 39,
+    baseAtk: 56,
+    baseDef: 47,
+    baseSpeed: 65,
+    catchRate: 45,
+    rarity: Rarity.rare,
+    timeOfDay: TimeOfDayPref.any,
+    evolvesTo: [],
+  );
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  const bulbasaur = Species(
+    id: 1,
+    name: 'Bulbasaur',
+    types: [CreatureType.grass, CreatureType.poison],
+    baseHp: 45,
+    baseAtk: 57,
+    baseDef: 57,
+    baseSpeed: 45,
+    catchRate: 45,
+    rarity: Rarity.rare,
+    timeOfDay: TimeOfDayPref.any,
+    evolvesTo: [],
+  );
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  test('focul e super-eficient contra iarbă', () {
+    expect(TypeChart.effectiveness(CreatureType.fire, bulbasaur.types), 2.0);
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  test('atacul scade HP-ul apărătorului', () {
+    final attacker = BattleEngine.makeCombatant(charmander, 10);
+    final defender = BattleEngine.makeCombatant(bulbasaur, 10);
+    final result =
+        BattleEngine.attack(attacker, defender, basicMoves[CreatureType.fire]!, 1.0);
+    expect(result.damage, greaterThan(0));
+    expect(defender.hp, lessThan(defender.maxHp));
+  });
+
+  test('șansa de capturare crește când HP-ul scade', () {
+    final wild = BattleEngine.makeCombatant(bulbasaur, 10);
+    final fullHpChance = BattleEngine.catchChance(wild);
+    wild.hp = 1;
+    expect(BattleEngine.catchChance(wild), greaterThan(fullHpChance));
+  });
+
+  test('setul de abilități conține Tackle și abilitatea tipului', () {
+    final moves = movesFor(charmander, 20);
+    expect(moves.any((m) => m.name == 'Tackle'), isTrue);
+    expect(moves.any((m) => m.name == 'Ember'), isTrue);
+    expect(moves.any((m) => m.name == 'Flamethrower'), isTrue);
+    expect(moves.length, lessThanOrEqualTo(4));
   });
 }

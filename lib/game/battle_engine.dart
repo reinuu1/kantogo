@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../data/models.dart';
 import 'leveling.dart';
+import 'moves.dart';
 import 'type_chart.dart';
 
 class Combatant {
@@ -61,10 +62,11 @@ class BattleEngine {
   }
 
   /// [timingMultiplier] 0.75..1.5 — skill-ul jucătorului la bara de timing.
-  static AttackResult attack(Combatant attacker, Combatant defender, double timingMultiplier) {
-    final eff = TypeChart.effectiveness(attacker.species.primaryType, defender.species.types);
+  static AttackResult attack(
+      Combatant attacker, Combatant defender, Move move, double timingMultiplier) {
+    final eff = TypeChart.effectiveness(move.type, defender.species.types);
     final base =
-        ((2 * attacker.level / 5 + 2) * movePower * attacker.atk / max(1, defender.def) / 50)
+        ((2 * attacker.level / 5 + 2) * move.power * attacker.atk / max(1, defender.def) / 50)
                 .floorToDouble() +
             2;
     final damage = (base * eff * timingMultiplier * (0.85 + _random.nextDouble() * 0.15)).toInt();

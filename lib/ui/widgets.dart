@@ -70,19 +70,26 @@ class HpBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = fraction > 0.5
-        ? const Color(0xFF4CAF50)
-        : fraction > 0.2
-            ? const Color(0xFFFFC107)
-            : const Color(0xFFF44336);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(5),
-      child: LinearProgressIndicator(
-        value: fraction.clamp(0.0, 1.0),
-        minHeight: 10,
-        backgroundColor: const Color(0xFF37415A),
-        valueColor: AlwaysStoppedAnimation(color),
-      ),
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: fraction.clamp(0.0, 1.0)),
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, _) {
+        final color = value > 0.5
+            ? const Color(0xFF4CAF50)
+            : value > 0.2
+                ? const Color(0xFFFFC107)
+                : const Color(0xFFF44336);
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(5),
+          child: LinearProgressIndicator(
+            value: value,
+            minHeight: 10,
+            backgroundColor: const Color(0xFF37415A),
+            valueColor: AlwaysStoppedAnimation(color),
+          ),
+        );
+      },
     );
   }
 }
