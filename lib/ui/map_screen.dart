@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../data/player_store.dart';
 import '../game/spawn_engine.dart';
+import 'camp_screen.dart';
 import 'collection_screen.dart';
 import 'encounter_screen.dart';
 import 'widgets.dart';
@@ -223,13 +224,29 @@ class _MapScreenState extends State<MapScreen> {
             ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const CollectionScreen()),
-          );
-        },
-        child: const Icon(Icons.pets),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FloatingActionButton(
+            heroTag: 'camp',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const CampScreen()),
+              );
+            },
+            child: const Icon(Icons.cottage),
+          ),
+          const SizedBox(height: 12),
+          FloatingActionButton(
+            heroTag: 'collection',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const CollectionScreen()),
+              );
+            },
+            child: const Icon(Icons.pets),
+          ),
+        ],
       ),
     );
   }

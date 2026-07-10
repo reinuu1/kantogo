@@ -188,11 +188,15 @@ class PlayerProfile {
   final int? starterSpeciesId;
   final int? activeCreatureId;
 
+  /// Momentul ultimei colectări din Tabără (producția pasivă de boabe).
+  final int lastCollectMillis;
+
   const PlayerProfile({
     this.pokeballs = 30,
     this.berries = 10,
     this.starterSpeciesId,
     this.activeCreatureId,
+    this.lastCollectMillis = 0,
   });
 
   PlayerProfile copyWith({
@@ -200,12 +204,14 @@ class PlayerProfile {
     int? berries,
     int? starterSpeciesId,
     int? activeCreatureId,
+    int? lastCollectMillis,
   }) =>
       PlayerProfile(
         pokeballs: pokeballs ?? this.pokeballs,
         berries: berries ?? this.berries,
         starterSpeciesId: starterSpeciesId ?? this.starterSpeciesId,
         activeCreatureId: activeCreatureId ?? this.activeCreatureId,
+        lastCollectMillis: lastCollectMillis ?? this.lastCollectMillis,
       );
 
   Map<String, dynamic> toJson() => {
@@ -213,6 +219,7 @@ class PlayerProfile {
         'berries': berries,
         'starterSpeciesId': starterSpeciesId,
         'activeCreatureId': activeCreatureId,
+        'lastCollectMillis': lastCollectMillis,
       };
 
   factory PlayerProfile.fromJson(Map<String, dynamic> json) => PlayerProfile(
@@ -220,5 +227,7 @@ class PlayerProfile {
         berries: json['berries'] as int? ?? 10,
         starterSpeciesId: json['starterSpeciesId'] as int?,
         activeCreatureId: json['activeCreatureId'] as int?,
+        lastCollectMillis: json['lastCollectMillis'] as int? ??
+            DateTime.now().millisecondsSinceEpoch,
       );
 }

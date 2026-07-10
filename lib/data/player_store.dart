@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../game/evolution_engine.dart';
 import '../game/leveling.dart';
 import 'models.dart';
+import 'species_repo.dart';
 
 /// Starea jucătorului: profil + colecție. Persistată local
 /// (SharedPreferences → localStorage pe web, XML pe Android, plist pe iOS).
@@ -83,7 +84,11 @@ class PlayerStore extends ChangeNotifier {
       caughtAtMillis: DateTime.now().millisecondsSinceEpoch,
     );
     _creatures.add(starter);
-    _profile = _profile.copyWith(starterSpeciesId: species.id, activeCreatureId: starter.id);
+    _profile = _profile.copyWith(
+      starterSpeciesId: species.id,
+      activeCreatureId: starter.id,
+      lastCollectMillis: DateTime.now().millisecondsSinceEpoch,
+    );
     await _save();
     notifyListeners();
   }
@@ -170,5 +175,53 @@ class PlayerStore extends ChangeNotifier {
       for (final c in _creatures)
         if (c.id == updated.id) updated else c,
     ];
+  }
+
+  // ---------- Tabăra: producție pasivă de boabe ----------
+
+  /// Producția se acumulează maximum 8 ore — motivul să revii zilnic.
+  static const int maxAccrualHours = 8;
+
+  /// Tipurile primare cu cel puțin 2 creaturi — habitat cu sinergie (+50%).
+  Set<CreatureType> get synergyTypes {
+    final counts = <CreatureType, int>{};
+    for (final c in _creatures) {
+      final type = SpeciesRepo.instance.byId(c.speciesId).primaryType;
+      counts[type] = (counts[type] ?? 0) + 1;
+    }
+    return counts.entries.where((e) => e.value >= 2).map((e) => e.key).toSet();
+  }
+
+  /// Boabe/oră produse de o creatură: crește cu nivelul, +50% în habitat cu sinergie.
+  int productionOf(OwnedCreature creature) {
+    final base = 2 + creature.level ~/ 5;
+    final type = SpeciesRepo.instance.byId(creature.speciesId).primaryType;
+    return synergyTypes.contains(type) ? (base * 1.5).round() : base;
+  }
+
+  int get productionPerHour =>
+      _creatures.fold(0, (sum, c) => sum + productionOf(c));
+
+  /// Boabele acumulate de la ultima colectare (plafonate la 8 ore).
+  int get accruedBerries {
+    final rate = productionPerHour;
+    if (rate == 0) return 0;
+    final elapsedMs =
+        DateTime.now().millisecondsSinceEpoch - _profile.lastCollectMillis;
+    final hours =
+        (elapsedMs / 3600000.0).clamp(0.0, maxAccrualHours.toDouble());
+    return (rate * hours).floor();
+  }
+
+  Future<int> collectBerries() async {
+    final amount = accruedBerries;
+    if (amount <= 0) return 0;
+    _profile = _profile.copyWith(
+      berries: _profile.berries + amount,
+      lastCollectMillis: DateTime.now().millisecondsSinceEpoch,
+    );
+    await _save();
+    notifyListeners();
+    return amount;
   }
 }
