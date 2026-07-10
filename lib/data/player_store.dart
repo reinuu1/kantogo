@@ -4,8 +4,10 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../game/campaign.dart';
 import '../game/evolution_engine.dart';
 import '../game/leveling.dart';
+import '../game/missions.dart';
 import 'models.dart';
 import 'species_repo.dart';
 
@@ -15,6 +17,12 @@ class PlayerStore extends ChangeNotifier {
   PlayerProfile _profile = const PlayerProfile();
   List<OwnedCreature> _creatures = [];
   Map<String, int> _waypointVisits = {};
+  Map<String, int> _counters = {}; // statistici pe viață (misiuni/realizări)
+  Map<String, int> _dailyCounters = {};
+  String _dailyDate = '';
+  Set<String> _claimedAchievements = {};
+  Set<String> _claimedDaily = {};
+  Map<String, int> _campaignStars = {}; // '1' -> stele (1..3)
   int _nextCreatureId = 1;
   bool _loaded = false;
   final _random = Random();
@@ -42,11 +50,22 @@ class PlayerStore extends ChangeNotifier {
           .toList();
     }
     _nextCreatureId = prefs.getInt('nextCreatureId') ?? 1;
-    final visitsRaw = prefs.getString('waypointVisits');
-    if (visitsRaw != null) {
-      _waypointVisits = (jsonDecode(visitsRaw) as Map<String, dynamic>)
+    Map<String, int> readIntMap(String key) {
+      final raw = prefs.getString(key);
+      if (raw == null) return {};
+      return (jsonDecode(raw) as Map<String, dynamic>)
           .map((k, v) => MapEntry(k, v as int));
     }
+
+    _waypointVisits = readIntMap('waypointVisits');
+    _counters = readIntMap('counters');
+    _dailyCounters = readIntMap('dailyCounters');
+    _campaignStars = readIntMap('campaignStars');
+    _dailyDate = prefs.getString('dailyDate') ?? '';
+    _claimedAchievements =
+        (prefs.getStringList('claimedAchievements') ?? []).toSet();
+    _claimedDaily = (prefs.getStringList('claimedDaily') ?? []).toSet();
+    _ensureDailyFresh();
     _loaded = true;
     notifyListeners();
   }
@@ -57,6 +76,34 @@ class PlayerStore extends ChangeNotifier {
     await prefs.setString('creatures', jsonEncode(_creatures.map((c) => c.toJson()).toList()));
     await prefs.setInt('nextCreatureId', _nextCreatureId);
     await prefs.setString('waypointVisits', jsonEncode(_waypointVisits));
+    await prefs.setString('counters', jsonEncode(_counters));
+    await prefs.setString('dailyCounters', jsonEncode(_dailyCounters));
+    await prefs.setString('campaignStars', jsonEncode(_campaignStars));
+    await prefs.setString('dailyDate', _dailyDate);
+    await prefs.setStringList('claimedAchievements', _claimedAchievements.toList());
+    await prefs.setStringList('claimedDaily', _claimedDaily.toList());
+  }
+
+  // ---------- Statistici pentru misiuni ----------
+
+  static String _todayKey() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month}-${now.day}';
+  }
+
+  void _ensureDailyFresh() {
+    final today = _todayKey();
+    if (_dailyDate != today) {
+      _dailyDate = today;
+      _dailyCounters = {};
+      _claimedDaily = {};
+    }
+  }
+
+  void _bump(String key) {
+    _ensureDailyFresh();
+    _counters[key] = (_counters[key] ?? 0) + 1;
+    _dailyCounters[key] = (_dailyCounters[key] ?? 0) + 1;
   }
 
   OwnedCreature? byId(int id) {
@@ -134,6 +181,7 @@ class PlayerStore extends ChangeNotifier {
   }
 
   Future<void> grantCatchRewards() async {
+    _bump('catches');
     _profile = _profile.copyWith(
       pokeballs: _profile.pokeballs + 2,
       berries: _profile.berries + 3,
@@ -149,6 +197,7 @@ class PlayerStore extends ChangeNotifier {
     if (_profile.berries <= 0) return false;
     final creature = byId(creatureId);
     if (creature == null) return false;
+    _bump('feeds');
     _profile = _profile.copyWith(berries: _profile.berries - 1);
     var fed = Leveling.applyXp(creature, Leveling.berryXp(creature.level));
     fed = fed.copyWith(friendship: (fed.friendship + 5).clamp(0, 255));
@@ -164,6 +213,7 @@ class PlayerStore extends ChangeNotifier {
     final target = EvolutionEngine.availableEvolution(creature);
     if (target == null) return null;
     _replace(creature.copyWith(speciesId: target.id));
+    _bump('evolutions');
     _profile = _profile.copyWith(trainerXp: _profile.trainerXp + 30);
     await _save();
     notifyListeners();
@@ -250,6 +300,7 @@ class PlayerStore extends ChangeNotifier {
   Future<bool> spinWaypoint(String id) async {
     if (!waypointReady(id)) return false;
     _waypointVisits[id] = DateTime.now().millisecondsSinceEpoch;
+    _bump('waypoints');
     _profile = _profile.copyWith(
       pokeballs: _profile.pokeballs + 4,
       berries: _profile.berries + 2,
@@ -310,6 +361,7 @@ class PlayerStore extends ChangeNotifier {
   /// Victorie: +25 rating, +25 monede, +60 XP. Înfrângere: −10 rating, +10 XP.
   Future<void> applyArenaResult(bool won) async {
     if (won) {
+      _bump('arenaWins');
       _profile = _profile.copyWith(
         arenaRating: _profile.arenaRating + 25,
         arenaWins: _profile.arenaWins + 1,
@@ -339,5 +391,93 @@ class PlayerStore extends ChangeNotifier {
     await _save();
     notifyListeners();
     return true;
+  }
+
+  // ---------- Campania single-player ----------
+
+  int campaignStars(int levelId) => _campaignStars['$levelId'] ?? 0;
+
+  int get campaignCleared => _campaignStars.length;
+
+  int get campaignTotalStars =>
+      _campaignStars.values.fold(0, (sum, s) => sum + s);
+
+  /// Un nivel e deblocat dacă e primul sau dacă cel dinainte e trecut.
+  bool campaignUnlocked(int levelId) =>
+      levelId == 1 || campaignStars(levelId - 1) > 0;
+
+  /// Aplică victoria: stele (doar în sus), monede (înjumătățite la replay),
+  /// bonus de bile/boabe la prima trecere.
+  Future<bool> completeCampaignLevel(CampaignLevel level, int stars) async {
+    final firstClear = campaignStars(level.id) == 0;
+    _campaignStars['${level.id}'] =
+        stars > campaignStars(level.id) ? stars : campaignStars(level.id);
+    _profile = _profile.copyWith(
+      coins:
+          _profile.coins + (firstClear ? level.rewardCoins : level.rewardCoins ~/ 2),
+      trainerXp: _profile.trainerXp + level.rewardXp,
+      pokeballs:
+          _profile.pokeballs + (firstClear ? level.firstClearBalls : 0),
+      berries: _profile.berries + (firstClear ? level.firstClearBerries : 0),
+    );
+    await _save();
+    notifyListeners();
+    return firstClear;
+  }
+
+  // ---------- Misiuni ----------
+
+  /// Valoarea curentă a unui contor de misiune (pe viață / derivat).
+  int missionValue(String counterKey) {
+    switch (counterKey) {
+      case 'trainerLevel':
+        return trainerLevel;
+      case 'campaignCleared':
+        return campaignCleared;
+      default:
+        return _counters[counterKey] ?? 0;
+    }
+  }
+
+  int dailyValue(String counterKey) {
+    _ensureDailyFresh();
+    return _dailyCounters[counterKey] ?? 0;
+  }
+
+  bool isClaimed(MissionDef def, {required bool daily}) {
+    _ensureDailyFresh();
+    return daily
+        ? _claimedDaily.contains(def.id)
+        : _claimedAchievements.contains(def.id);
+  }
+
+  bool canClaim(MissionDef def, {required bool daily}) {
+    final value = daily ? dailyValue(def.counterKey) : missionValue(def.counterKey);
+    return value >= def.target && !isClaimed(def, daily: daily);
+  }
+
+  Future<bool> claimMission(MissionDef def, {required bool daily}) async {
+    if (!canClaim(def, daily: daily)) return false;
+    if (daily) {
+      _claimedDaily.add(def.id);
+    } else {
+      _claimedAchievements.add(def.id);
+    }
+    _profile = _profile.copyWith(coins: _profile.coins + def.rewardCoins);
+    await _save();
+    notifyListeners();
+    return true;
+  }
+
+  /// Câte misiuni au recompense nerevendicate (badge pe meniu).
+  int get claimableCount {
+    var count = 0;
+    for (final def in dailyMissions) {
+      if (canClaim(def, daily: true)) count++;
+    }
+    for (final def in achievements) {
+      if (canClaim(def, daily: false)) count++;
+    }
+    return count;
   }
 }

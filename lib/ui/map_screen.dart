@@ -11,8 +11,10 @@ import '../data/player_store.dart';
 import '../game/spawn_engine.dart';
 import '../game/waypoint_engine.dart';
 import 'arena_screen.dart';
+import 'campaign_screen.dart';
 import 'collection_screen.dart';
 import 'encounter_screen.dart';
+import 'missions_screen.dart';
 import 'shop_screen.dart';
 import 'village_screen.dart';
 import 'widgets.dart';
@@ -390,9 +392,12 @@ class _MapScreenState extends State<MapScreen> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    _navButton(Icons.map, 'Campanie', const CampaignScreen()),
                     _navButton(Icons.cottage, 'Orășel', const VillageScreen()),
                     _navButton(Icons.pets, 'Colecție', const CollectionScreen()),
                     _navButton(Icons.emoji_events, 'Arena', const ArenaScreen()),
+                    _navButton(Icons.checklist, 'Misiuni', const MissionsScreen(),
+                        badge: store.claimableCount),
                     _navButton(Icons.storefront, 'Shop', const ShopScreen()),
                   ],
                 ),
@@ -404,21 +409,48 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  Widget _navButton(IconData icon, String label, Widget screen) {
+  Widget _navButton(IconData icon, String label, Widget screen, {int badge = 0}) {
     return InkWell(
       borderRadius: BorderRadius.circular(18),
       onTap: () {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 22, color: Colors.white),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(icon, size: 22, color: Colors.white),
+                if (badge > 0)
+                  Positioned(
+                    right: -7,
+                    top: -5,
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: const BoxDecoration(
+                        color: pokeRed,
+                        shape: BoxShape.circle,
+                      ),
+                      constraints:
+                          const BoxConstraints(minWidth: 15, minHeight: 15),
+                      child: Text(
+                        '$badge',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
             const SizedBox(height: 2),
             Text(label,
-                style: const TextStyle(fontSize: 10, color: Colors.white70)),
+                style: const TextStyle(fontSize: 9.5, color: Colors.white70)),
           ],
         ),
       ),

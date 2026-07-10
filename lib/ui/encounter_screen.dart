@@ -8,6 +8,7 @@ import '../data/player_store.dart';
 import '../data/species_repo.dart';
 import '../game/arena.dart';
 import '../game/battle_engine.dart';
+import '../game/campaign.dart';
 import '../game/moves.dart';
 import '../game/spawn_engine.dart';
 import 'battle_fx.dart';
@@ -31,8 +32,11 @@ class EncounterScreen extends StatefulWidget {
   /// Luptă de arenă: adversarul AI (fără capturare, cu rating).
   final ArenaChallenge? arena;
 
-  const EncounterScreen({super.key, this.spawnId, this.arena})
-      : assert(spawnId != null || arena != null);
+  /// Luptă de campanie: nivelul cu stele și recompense.
+  final CampaignLevel? campaignLevel;
+
+  const EncounterScreen({super.key, this.spawnId, this.arena, this.campaignLevel})
+      : assert(spawnId != null || arena != null || campaignLevel != null);
 
   @override
   State<EncounterScreen> createState() => _EncounterScreenState();
@@ -93,12 +97,16 @@ class _EncounterScreenState extends State<EncounterScreen>
 
     final battleCreature = context.read<PlayerStore>().battleCreature;
     final arena = widget.arena;
+    final campaign = widget.campaignLevel;
 
     Species? wildSpecies;
     int wildLevel = 0;
     if (arena != null) {
       wildSpecies = arena.species;
       wildLevel = arena.level;
+    } else if (campaign != null) {
+      wildSpecies = campaign.species;
+      wildLevel = campaign.level;
     } else {
       final spawn = context.read<SpawnEngine>().byId(widget.spawnId!);
       if (spawn != null) {
@@ -128,7 +136,10 @@ class _EncounterScreenState extends State<EncounterScreen>
     _wildMoves = movesFor(wildSpecies, wildLevel);
     _message = arena != null
         ? '${arena.trainerName} trimite ${wildSpecies.name} (Nv. $wildLevel)!'
-        : 'Un ${wildSpecies.name} sălbatic (Nv. $wildLevel) a apărut!';
+        : campaign != null
+            ? '${campaign.isBoss ? '👑 BOSS! ' : ''}${campaign.title}: '
+                '${wildSpecies.name} (Nv. $wildLevel) îți stă în cale!'
+            : 'Un ${wildSpecies.name} sălbatic (Nv. $wildLevel) a apărut!';
     _entry.forward();
   }
 
@@ -204,19 +215,37 @@ class _EncounterScreenState extends State<EncounterScreen>
       final store = context.read<PlayerStore>();
       await store.grantBattleXp(_playerCreatureId, w.level);
       if (!mounted) return;
+      String endMessage;
       if (widget.arena != null) {
         await store.applyArenaResult(true);
+        endMessage =
+            'VICTORIE! Ai învins pe ${widget.arena!.trainerName}! (+25 rating, +25 🪙, +60 XP)';
+      } else if (widget.campaignLevel != null) {
+        // Stele după cât HP ți-a rămas — recompensa pentru skill
+        final stars = p.hpFraction >= 0.65
+            ? 3
+            : p.hpFraction >= 0.3
+                ? 2
+                : 1;
+        final level = widget.campaignLevel!;
+        final firstClear = await store.completeCampaignLevel(level, stars);
+        final starsText = '★' * stars + '☆' * (3 - stars);
+        endMessage = firstClear
+            ? 'VICTORIE! $starsText  +${level.rewardCoins} 🪙, '
+                '+${level.firstClearBalls} ⚪, +${level.firstClearBerries} 🍓, +${level.rewardXp} XP!'
+            : 'VICTORIE! $starsText  +${level.rewardCoins ~/ 2} 🪙, +${level.rewardXp} XP';
       } else {
         context.read<SpawnEngine>().remove(widget.spawnId!);
+        endMessage =
+            '${w.species.name} a leșinat și a fugit! Ai primit XP. Data viitoare, prinde-l cu HP scăzut!';
       }
+      if (!mounted) return;
       await _wildFall.forward(from: 0);
       if (!mounted) return;
       setState(() {
         _phase = BattlePhase.ended;
         _busy = false;
-        _message = widget.arena != null
-            ? 'VICTORIE! Ai învins pe ${widget.arena!.trainerName}! (+25 rating, +25 🪙, +60 XP)'
-            : '${w.species.name} a leșinat și a fugit! Ai primit XP. Data viitoare, prinde-l cu HP scăzut!';
+        _message = endMessage;
       });
       return;
     }
@@ -253,7 +282,9 @@ class _EncounterScreenState extends State<EncounterScreen>
         _busy = false;
         _message = widget.arena != null
             ? '${widget.arena!.trainerName} a câștigat... (−10 rating). Antrenează-te și revino!'
-            : '${p.species.name} a leșinat! Antrenează-l și revino.';
+            : widget.campaignLevel != null
+                ? 'Ai pierdut... Antrenează-ți echipa și încearcă din nou!'
+                : '${p.species.name} a leșinat! Antrenează-l și revino.';
       });
     } else {
       setState(() => _busy = false);
@@ -401,7 +432,9 @@ class _EncounterScreenState extends State<EncounterScreen>
                           hpFraction: w.hpFraction,
                           extra: widget.arena != null
                               ? '⚔ ${widget.arena!.trainerName}'
-                              : 'Capturare: ${(BattleEngine.catchChance(w) * 100).toInt()}%',
+                              : widget.campaignLevel != null
+                                  ? '🗺 ${widget.campaignLevel!.title}'
+                                  : 'Capturare: ${(BattleEngine.catchChance(w) * 100).toInt()}%',
                         ),
                         _infoCard(
                           top: false,
@@ -578,7 +611,7 @@ class _EncounterScreenState extends State<EncounterScreen>
             const SizedBox(height: 8),
             Row(
               children: [
-                if (widget.arena == null) ...[
+                if (widget.arena == null && widget.campaignLevel == null) ...[
                   Expanded(
                     child: FilledButton.icon(
                       onPressed:
