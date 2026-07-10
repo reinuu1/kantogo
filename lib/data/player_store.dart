@@ -137,6 +137,8 @@ class PlayerStore extends ChangeNotifier {
     _profile = _profile.copyWith(
       pokeballs: _profile.pokeballs + 2,
       berries: _profile.berries + 3,
+      coins: _profile.coins + 10,
+      trainerXp: _profile.trainerXp + 40,
     );
     await _save();
     notifyListeners();
@@ -162,6 +164,7 @@ class PlayerStore extends ChangeNotifier {
     final target = EvolutionEngine.availableEvolution(creature);
     if (target == null) return null;
     _replace(creature.copyWith(speciesId: target.id));
+    _profile = _profile.copyWith(trainerXp: _profile.trainerXp + 30);
     await _save();
     notifyListeners();
     return target;
@@ -250,6 +253,88 @@ class PlayerStore extends ChangeNotifier {
     _profile = _profile.copyWith(
       pokeballs: _profile.pokeballs + 4,
       berries: _profile.berries + 2,
+      coins: _profile.coins + 5,
+      trainerXp: _profile.trainerXp + 15,
+    );
+    await _save();
+    notifyListeners();
+    return true;
+  }
+
+  // ---------- Progresie de antrenor ----------
+
+  /// XP total necesar pentru nivelul de antrenor dat: 80·(n−1)².
+  static int xpForTrainerLevel(int level) => 80 * (level - 1) * (level - 1);
+
+  int get trainerLevel {
+    var level = 1;
+    while (xpForTrainerLevel(level + 1) <= _profile.trainerXp) {
+      level++;
+    }
+    return level;
+  }
+
+  /// Progresul 0..1 către următorul nivel de antrenor.
+  double get trainerProgress {
+    final current = xpForTrainerLevel(trainerLevel);
+    final next = xpForTrainerLevel(trainerLevel + 1);
+    return ((_profile.trainerXp - current) / (next - current)).clamp(0.0, 1.0);
+  }
+
+  // ---------- Arena ----------
+
+  static const List<(String, int)> rankTiers = [
+    ('Bronz', 0),
+    ('Argint', 100),
+    ('Aur', 250),
+    ('Platină', 500),
+    ('Master', 900),
+  ];
+
+  String get rankName {
+    var name = rankTiers.first.$1;
+    for (final (tier, threshold) in rankTiers) {
+      if (_profile.arenaRating >= threshold) name = tier;
+    }
+    return name;
+  }
+
+  /// Rating-ul până la următorul tier, sau null dacă ești Master.
+  int? get nextRankAt {
+    for (final (_, threshold) in rankTiers) {
+      if (_profile.arenaRating < threshold) return threshold;
+    }
+    return null;
+  }
+
+  /// Victorie: +25 rating, +25 monede, +60 XP. Înfrângere: −10 rating, +10 XP.
+  Future<void> applyArenaResult(bool won) async {
+    if (won) {
+      _profile = _profile.copyWith(
+        arenaRating: _profile.arenaRating + 25,
+        arenaWins: _profile.arenaWins + 1,
+        coins: _profile.coins + 25,
+        trainerXp: _profile.trainerXp + 60,
+      );
+    } else {
+      _profile = _profile.copyWith(
+        arenaRating: (_profile.arenaRating - 10).clamp(0, 1 << 30),
+        arenaLosses: _profile.arenaLosses + 1,
+        trainerXp: _profile.trainerXp + 10,
+      );
+    }
+    await _save();
+    notifyListeners();
+  }
+
+  // ---------- Shop ----------
+
+  Future<bool> buy({required int price, int balls = 0, int berries = 0}) async {
+    if (_profile.coins < price) return false;
+    _profile = _profile.copyWith(
+      coins: _profile.coins - price,
+      pokeballs: _profile.pokeballs + balls,
+      berries: _profile.berries + berries,
     );
     await _save();
     notifyListeners();

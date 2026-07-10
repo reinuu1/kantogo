@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../data/models.dart';
 import '../data/player_store.dart';
 import '../data/species_repo.dart';
+import '../game/arena.dart';
 import '../game/battle_engine.dart';
 import '../game/moves.dart';
 import '../game/spawn_engine.dart';
@@ -24,9 +25,14 @@ class _Fx {
 }
 
 class EncounterScreen extends StatefulWidget {
-  final int spawnId;
+  /// Luptă sălbatică: id-ul apariției de pe hartă.
+  final int? spawnId;
 
-  const EncounterScreen({super.key, required this.spawnId});
+  /// Luptă de arenă: adversarul AI (fără capturare, cu rating).
+  final ArenaChallenge? arena;
+
+  const EncounterScreen({super.key, this.spawnId, this.arena})
+      : assert(spawnId != null || arena != null);
 
   @override
   State<EncounterScreen> createState() => _EncounterScreenState();
@@ -85,17 +91,30 @@ class _EncounterScreenState extends State<EncounterScreen>
         AnimationController(vsync: this, duration: const Duration(milliseconds: 650));
     _ball = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500));
 
-    final spawn = context.read<SpawnEngine>().byId(widget.spawnId);
     final battleCreature = context.read<PlayerStore>().battleCreature;
+    final arena = widget.arena;
 
-    if (spawn == null || battleCreature == null) {
+    Species? wildSpecies;
+    int wildLevel = 0;
+    if (arena != null) {
+      wildSpecies = arena.species;
+      wildLevel = arena.level;
+    } else {
+      final spawn = context.read<SpawnEngine>().byId(widget.spawnId!);
+      if (spawn != null) {
+        wildSpecies = spawn.species;
+        wildLevel = spawn.level;
+      }
+    }
+
+    if (wildSpecies == null || battleCreature == null) {
       _phase = BattlePhase.ended;
       _message = 'Creatura a dispărut...';
       return;
     }
 
     final playerSpecies = SpeciesRepo.instance.byId(battleCreature.speciesId);
-    _wild = BattleEngine.makeCombatant(spawn.species, spawn.level);
+    _wild = BattleEngine.makeCombatant(wildSpecies, wildLevel);
     _player = BattleEngine.makeCombatant(
       playerSpecies,
       battleCreature.level,
@@ -106,8 +125,10 @@ class _EncounterScreenState extends State<EncounterScreen>
     );
     _playerCreatureId = battleCreature.id;
     _playerMoves = movesFor(playerSpecies, battleCreature.level);
-    _wildMoves = movesFor(spawn.species, spawn.level);
-    _message = 'Un ${spawn.species.name} sălbatic (Nv. ${spawn.level}) a apărut!';
+    _wildMoves = movesFor(wildSpecies, wildLevel);
+    _message = arena != null
+        ? '${arena.trainerName} trimite ${wildSpecies.name} (Nv. $wildLevel)!'
+        : 'Un ${wildSpecies.name} sălbatic (Nv. $wildLevel) a apărut!';
     _entry.forward();
   }
 
@@ -183,14 +204,19 @@ class _EncounterScreenState extends State<EncounterScreen>
       final store = context.read<PlayerStore>();
       await store.grantBattleXp(_playerCreatureId, w.level);
       if (!mounted) return;
-      context.read<SpawnEngine>().remove(widget.spawnId);
+      if (widget.arena != null) {
+        await store.applyArenaResult(true);
+      } else {
+        context.read<SpawnEngine>().remove(widget.spawnId!);
+      }
       await _wildFall.forward(from: 0);
       if (!mounted) return;
       setState(() {
         _phase = BattlePhase.ended;
         _busy = false;
-        _message =
-            '${w.species.name} a leșinat și a fugit! Ai primit XP. Data viitoare, prinde-l cu HP scăzut!';
+        _message = widget.arena != null
+            ? 'VICTORIE! Ai învins pe ${widget.arena!.trainerName}! (+25 rating, +25 🪙, +60 XP)'
+            : '${w.species.name} a leșinat și a fugit! Ai primit XP. Data viitoare, prinde-l cu HP scăzut!';
       });
       return;
     }
@@ -217,12 +243,17 @@ class _EncounterScreenState extends State<EncounterScreen>
         '${w.species.name} folosește ${move.name}: ${result.damage} damage.${_effText(result.effectiveness)}');
 
     if (p.isFainted) {
+      if (widget.arena != null) {
+        await context.read<PlayerStore>().applyArenaResult(false);
+      }
       await _playerFall.forward(from: 0);
       if (!mounted) return;
       setState(() {
         _phase = BattlePhase.ended;
         _busy = false;
-        _message = '${p.species.name} a leșinat! Antrenează-l și revino.';
+        _message = widget.arena != null
+            ? '${widget.arena!.trainerName} a câștigat... (−10 rating). Antrenează-te și revino!'
+            : '${p.species.name} a leșinat! Antrenează-l și revino.';
       });
     } else {
       setState(() => _busy = false);
@@ -263,7 +294,7 @@ class _EncounterScreenState extends State<EncounterScreen>
       await store.grantCatchRewards();
       await store.grantBattleXp(_playerCreatureId, w.level, friendshipBonus: 2);
       if (!mounted) return;
-      context.read<SpawnEngine>().remove(widget.spawnId);
+      context.read<SpawnEngine>().remove(widget.spawnId!);
       _burstAt(_wildAnchor.translate(0, 26), CreatureType.electric);
       setState(() {
         _phase = BattlePhase.caught;
@@ -368,8 +399,9 @@ class _EncounterScreenState extends State<EncounterScreen>
                           name: w.species.name,
                           level: w.level,
                           hpFraction: w.hpFraction,
-                          extra:
-                              'Capturare: ${(BattleEngine.catchChance(w) * 100).toInt()}%',
+                          extra: widget.arena != null
+                              ? '⚔ ${widget.arena!.trainerName}'
+                              : 'Capturare: ${(BattleEngine.catchChance(w) * 100).toInt()}%',
                         ),
                         _infoCard(
                           top: false,
@@ -546,19 +578,32 @@ class _EncounterScreenState extends State<EncounterScreen>
             const SizedBox(height: 8),
             Row(
               children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed:
-                        _busy || store.profile.pokeballs <= 0 ? null : _throwBall,
-                    icon: const Icon(Icons.catching_pokemon, size: 18),
-                    label: Text('Bilă (${store.profile.pokeballs})'),
+                if (widget.arena == null) ...[
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed:
+                          _busy || store.profile.pokeballs <= 0 ? null : _throwBall,
+                      icon: const Icon(Icons.catching_pokemon, size: 18),
+                      label: Text('Bilă (${store.profile.pokeballs})'),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
+                  const SizedBox(width: 8),
+                ],
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                    child: const Text('Fugi'),
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            if (widget.arena != null &&
+                                _phase == BattlePhase.battle) {
+                              // Fuga din arenă = forfeit
+                              await context
+                                  .read<PlayerStore>()
+                                  .applyArenaResult(false);
+                            }
+                            if (context.mounted) Navigator.of(context).pop();
+                          },
+                    child: Text(widget.arena != null ? 'Abandonează' : 'Fugi'),
                   ),
                 ),
               ],

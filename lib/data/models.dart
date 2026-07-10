@@ -185,15 +185,25 @@ class OwnedCreature {
 class PlayerProfile {
   final int pokeballs;
   final int berries;
+  final int coins;
+  final int trainerXp;
+  final int arenaRating;
+  final int arenaWins;
+  final int arenaLosses;
   final int? starterSpeciesId;
   final int? activeCreatureId;
 
-  /// Momentul ultimei colectări din Tabără (producția pasivă de boabe).
+  /// Momentul ultimei colectări din Orășel (producția pasivă de boabe).
   final int lastCollectMillis;
 
   const PlayerProfile({
     this.pokeballs = 30,
     this.berries = 10,
+    this.coins = 100,
+    this.trainerXp = 0,
+    this.arenaRating = 0,
+    this.arenaWins = 0,
+    this.arenaLosses = 0,
     this.starterSpeciesId,
     this.activeCreatureId,
     this.lastCollectMillis = 0,
@@ -202,6 +212,11 @@ class PlayerProfile {
   PlayerProfile copyWith({
     int? pokeballs,
     int? berries,
+    int? coins,
+    int? trainerXp,
+    int? arenaRating,
+    int? arenaWins,
+    int? arenaLosses,
     int? starterSpeciesId,
     int? activeCreatureId,
     int? lastCollectMillis,
@@ -209,6 +224,11 @@ class PlayerProfile {
       PlayerProfile(
         pokeballs: pokeballs ?? this.pokeballs,
         berries: berries ?? this.berries,
+        coins: coins ?? this.coins,
+        trainerXp: trainerXp ?? this.trainerXp,
+        arenaRating: arenaRating ?? this.arenaRating,
+        arenaWins: arenaWins ?? this.arenaWins,
+        arenaLosses: arenaLosses ?? this.arenaLosses,
         starterSpeciesId: starterSpeciesId ?? this.starterSpeciesId,
         activeCreatureId: activeCreatureId ?? this.activeCreatureId,
         lastCollectMillis: lastCollectMillis ?? this.lastCollectMillis,
@@ -217,6 +237,11 @@ class PlayerProfile {
   Map<String, dynamic> toJson() => {
         'pokeballs': pokeballs,
         'berries': berries,
+        'coins': coins,
+        'trainerXp': trainerXp,
+        'arenaRating': arenaRating,
+        'arenaWins': arenaWins,
+        'arenaLosses': arenaLosses,
         'starterSpeciesId': starterSpeciesId,
         'activeCreatureId': activeCreatureId,
         'lastCollectMillis': lastCollectMillis,
@@ -225,6 +250,11 @@ class PlayerProfile {
   factory PlayerProfile.fromJson(Map<String, dynamic> json) => PlayerProfile(
         pokeballs: json['pokeballs'] as int? ?? 30,
         berries: json['berries'] as int? ?? 10,
+        coins: json['coins'] as int? ?? 100,
+        trainerXp: json['trainerXp'] as int? ?? 0,
+        arenaRating: json['arenaRating'] as int? ?? 0,
+        arenaWins: json['arenaWins'] as int? ?? 0,
+        arenaLosses: json['arenaLosses'] as int? ?? 0,
         starterSpeciesId: json['starterSpeciesId'] as int?,
         activeCreatureId: json['activeCreatureId'] as int?,
         lastCollectMillis: json['lastCollectMillis'] as int? ??

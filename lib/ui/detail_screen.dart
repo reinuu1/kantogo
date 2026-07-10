@@ -6,6 +6,7 @@ import '../data/player_store.dart';
 import '../data/species_repo.dart';
 import '../game/evolution_engine.dart';
 import '../game/leveling.dart';
+import 'evolution_screen.dart';
 import 'widgets.dart';
 
 class DetailScreen extends StatelessWidget {
@@ -144,16 +145,13 @@ class DetailScreen extends StatelessWidget {
                           backgroundColor: gold,
                           foregroundColor: deepNavy,
                         ),
-                        onPressed: () async {
-                          final evolved =
-                              await context.read<PlayerStore>().evolve(creature.id);
-                          if (evolved != null && context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                  content: Text(
-                                      '✨ ${species.name} a evoluat în ${evolved.name}!')),
-                            );
-                          }
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  EvolutionScreen(creatureId: creature.id),
+                            ),
+                          );
                         },
                         icon: const Icon(Icons.auto_awesome, size: 18),
                         label: Text('Evoluează în ${evolution.name}!'),

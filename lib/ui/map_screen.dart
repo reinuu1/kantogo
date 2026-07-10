@@ -10,9 +10,11 @@ import 'package:provider/provider.dart';
 import '../data/player_store.dart';
 import '../game/spawn_engine.dart';
 import '../game/waypoint_engine.dart';
-import 'camp_screen.dart';
+import 'arena_screen.dart';
 import 'collection_screen.dart';
 import 'encounter_screen.dart';
+import 'shop_screen.dart';
+import 'village_screen.dart';
 import 'widgets.dart';
 
 /// Fallback pentru lipsă GPS: Piața Unirii, București.
@@ -276,20 +278,56 @@ class _MapScreenState extends State<MapScreen> {
             ],
           ),
 
-          // HUD: inventar
+          // HUD: nivel antrenor + inventar
           SafeArea(
             child: Align(
               alignment: Alignment.topCenter,
               child: Container(
                 margin: const EdgeInsets.only(top: 12),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 decoration: BoxDecoration(
-                  color: panelNavy.withOpacity(0.92),
+                  color: panelNavy.withOpacity(0.94),
                   borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.white12),
                 ),
-                child: Text(
-                  '⚪ ${store.profile.pokeballs} bile    🍓 ${store.profile.berries} boabe',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: gold,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        'Lv ${store.trainerLevel}',
+                        style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: deepNavy),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    SizedBox(
+                      width: 34,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: LinearProgressIndicator(
+                          value: store.trainerProgress,
+                          minHeight: 5,
+                          backgroundColor: const Color(0xFF37415A),
+                          valueColor: const AlwaysStoppedAnimation(gold),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      '⚪ ${store.profile.pokeballs}   🍓 ${store.profile.berries}   🪙 ${store.profile.coins}',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -320,7 +358,7 @@ class _MapScreenState extends State<MapScreen> {
               child: Align(
                 alignment: Alignment.bottomCenter,
                 child: Container(
-                  margin: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 84),
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: panelNavy.withOpacity(0.92),
@@ -333,31 +371,56 @@ class _MapScreenState extends State<MapScreen> {
                 ),
               ),
             ),
+
+          // Meniul principal
+          SafeArea(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                decoration: BoxDecoration(
+                  color: panelNavy.withOpacity(0.96),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: Colors.white12),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black54, blurRadius: 12),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _navButton(Icons.cottage, 'Orășel', const VillageScreen()),
+                    _navButton(Icons.pets, 'Colecție', const CollectionScreen()),
+                    _navButton(Icons.emoji_events, 'Arena', const ArenaScreen()),
+                    _navButton(Icons.storefront, 'Shop', const ShopScreen()),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
-      floatingActionButton: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          FloatingActionButton(
-            heroTag: 'camp',
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const CampScreen()),
-              );
-            },
-            child: const Icon(Icons.cottage),
-          ),
-          const SizedBox(height: 12),
-          FloatingActionButton(
-            heroTag: 'collection',
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const CollectionScreen()),
-              );
-            },
-            child: const Icon(Icons.pets),
-          ),
-        ],
+    );
+  }
+
+  Widget _navButton(IconData icon, String label, Widget screen) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: () {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 22, color: Colors.white),
+            const SizedBox(height: 2),
+            Text(label,
+                style: const TextStyle(fontSize: 10, color: Colors.white70)),
+          ],
+        ),
       ),
     );
   }
